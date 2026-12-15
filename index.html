@@ -442,8 +442,6 @@ select option{background:var(--sur2);}
       <div class="dash-card" style="background:linear-gradient(135deg,#00B2E2,#0090c0);"><div class="dc-label">📬 En Trámite ADRES</div><div class="dc-num" id="cli-rad-n">0</div><div class="dc-val" id="cli-rad-v">$0</div><div style="font-size:10px;opacity:.9;margin-top:4px;" id="cli-rad-s"></div><div class="dc-pct" id="cli-rad-pct">0%</div><div class="dc-bg">📬</div></div>
       <div class="dash-card" style="background:linear-gradient(135deg,#A3D55D,#7fb83a);"><div class="dc-label">✔ Aprobadas</div><div class="dc-num" id="cli-pag-n">0</div><div class="dc-val" id="cli-pag-v">$0</div><div style="font-size:10px;opacity:.9;margin-top:4px;" id="cli-pag-s"></div><div class="dc-pct" id="cli-pag-pct">0%</div><div class="dc-bg">✔</div></div>
       <div class="dash-card" style="background:linear-gradient(135deg,#9DB455,#7a9040);"><div class="dc-label">↩ En Glosa</div><div class="dc-num" id="cli-glo-n">0</div><div class="dc-val" id="cli-glo-v">$0</div><div style="font-size:10px;opacity:.9;margin-top:4px;" id="cli-glo-s"></div><div class="dc-pct" id="cli-glo-pct">0%</div><div class="dc-bg">↩</div></div>
-      <div class="dash-card" style="background:linear-gradient(135deg,#db6d28,#b85a1f);"><div class="dc-label">↩ Devueltas a la IPS</div><div class="dc-num" id="cli-dev-n">0</div><div class="dc-val" id="cli-dev-v">$0</div><div class="dc-pct" id="cli-dev-pct">0%</div><div class="dc-bg">↩</div></div>
-      <div class="dash-card" style="background:linear-gradient(135deg,#6e7681,#4f565e);"><div class="dc-label">✕ Anuladas</div><div class="dc-num" id="cli-anu-n">0</div><div class="dc-val" id="cli-anu-v">$0</div><div class="dc-pct" id="cli-anu-pct">0%</div><div class="dc-bg">✕</div></div>
     </div>
     <div id="cli-cuadre" style="font-size:11px;color:var(--tx3);margin-bottom:12px;"></div>
     <div style="background:var(--sur);border:1px solid var(--brd);border-radius:10px;padding:12px;margin-bottom:12px;">
@@ -7244,8 +7242,10 @@ function updStats(){
   updPortafolio();
   poblarMesesPortafolio();
 
-  const cliTotEl=g('dash-cli-total-v'); if(cliTotEl) cliTotEl.textContent='$'+vl.toLocaleString('es-CO');
-  const cliNEl=g('dash-cli-total-n'); if(cliNEl) cliNEl.textContent=n+' reclamaciones';
+  const _cliBase=RECS.filter(r=>getEstadoGestion(r)!=='anulada'&&getRespuestaAdres(r)!=='anulada_adres'&&getEstadoGestion(r)!=='devuelta_ips');
+  const _cliVl=_cliBase.reduce((a,r)=>a+(parseInt(r.furips1?.c96||0)||0),0);
+  const cliTotEl=g('dash-cli-total-v'); if(cliTotEl) cliTotEl.textContent='$'+_cliVl.toLocaleString('es-CO');
+  const cliNEl=g('dash-cli-total-n'); if(cliNEl) cliNEl.textContent=_cliBase.length+' reclamaciones en trámite ante ADRES';
   if(typeof updPortafolio==='function') updPortafolio();
   if(typeof poblarMesesPortafolio==='function') poblarMesesPortafolio();
 }
@@ -10070,8 +10070,6 @@ const DASH_MAP = {
   'pk-pen':   {t:'Sin radicar', f:()=>_dashSet('sinrad'), nota:'Cuentas sin número de radicado que siguen vivas (por procesar o pendientes). No incluye devueltas a la IPS ni anuladas.'},
   'cli-sinrad-n': {t:'Sin radicar', f:()=>_dashSet('sinrad'), nota:'Cuentas sin número de radicado que siguen vivas (por procesar o pendientes). No incluye devueltas a la IPS ni anuladas.'},
   'cli-rad-n':    {t:'En trámite ADRES', f:()=>_dashSet('tra'), nota:'Radicadas a ADRES que todavía no tienen nada aprobado ni glosado.'},
-  'cli-dev-n':    {t:'Devueltas a la IPS', f:()=>_dashSet('dev')},
-  'cli-anu-n':    {t:'Anuladas', f:()=>_dashSet('anu')},
   'cli-pag-n':    {t:'Aprobadas', f:()=>_dashSet('pag'), nota:'Cuentas con algo aprobado en firme (incluye aprobadas parcialmente).'},
   'cli-glo-n':    {t:'En glosa', f:()=>_dashSet('glo'), nota:'Cuentas con glosa y nada aprobado todavía.'}
 };
@@ -10211,26 +10209,26 @@ window.updPortafolio = function(){
   const bAnu=recsAcum.filter(r=>esAnulada(r));
   const bSin=sinRad, bPag=pagadas, bGlo=glosadas, bTra=enTramiteRecs;
   const sumV=a=>a.reduce((x,r)=>x+val(r),0);
-  setCard('cli-sinrad',bSin.length,sumV(bSin),total);
-  setCard('cli-rad',bTra.length,sumV(bTra),total);
-  setCard('cli-pag',bPag.length,sumV(bPag),total);
-  setCard('cli-glo',bGlo.length,sumV(bGlo),total);
-  setCard('cli-dev',bDev.length,sumV(bDev),total);
-  setCard('cli-anu',bAnu.length,sumV(bAnu),total);
+  // La Vista Cliente muestra SOLO lo que se tramita ante ADRES: las devueltas a la IPS y las
+  // anuladas quedan fuera (se ven en la Vista Interna). Las 4 tarjetas suman el total del cliente.
+  const totCli=bSin.length+bTra.length+bPag.length+bGlo.length;
+  const totCliV=sumV(bSin)+sumV(bTra)+sumV(bPag)+sumV(bGlo);
+  setCard('cli-sinrad',bSin.length,sumV(bSin),totCli);
+  setCard('cli-rad',bTra.length,sumV(bTra),totCli);
+  setCard('cli-pag',bPag.length,sumV(bPag),totCli);
+  setCard('cli-glo',bGlo.length,sumV(bGlo),totCli);
   _s('cli-rad-s','Saldo por cobrar en ADRES: '+fm(tramV));
   _s('cli-pag-s','Valor aprobado: '+fm(pagV));
   _s('cli-glo-s','Valor glosado: '+fm(gloV));
-  const nSuma=bSin.length+bTra.length+bPag.length+bGlo.length+bDev.length+bAnu.length;
-  _s('cli-cuadre', nSuma===total
-    ? `✔ Cada cuenta aparece en una sola tarjeta: ${bSin.length} + ${bTra.length} + ${bPag.length} + ${bGlo.length} + ${bDev.length} + ${bAnu.length} = ${total} cuentas. El valor de cada tarjeta es lo facturado de esas cuentas; las líneas pequeñas muestran lo aprobado, glosado y pendiente según ADRES.`
-    : `⚠ Las tarjetas suman ${nSuma} y el total es ${total}: hay ${Math.abs(total-nSuma)} cuenta(s) sin clasificar.`);
+  _s('cli-cuadre',`✔ Cada cuenta aparece en una sola tarjeta: ${bSin.length} + ${bTra.length} + ${bPag.length} + ${bGlo.length} = ${totCli} cuentas. El valor de cada tarjeta es lo facturado de esas cuentas; las líneas pequeñas muestran lo aprobado, glosado y pendiente según ADRES.`);
+  window._cliTot={n:totCli,v:totCliV};
   window._DASH_SETS={sinrad:bSin, tra:bTra, pag:bPag, glo:bGlo, dev:bDev, anu:bAnu, radtotal:radTotal};
   const cliIPS=document.getElementById('dash-cli-ips');
   if(cliIPS)cliIPS.textContent=(typeof CLIENTE_ACTIVO!=='undefined'&&CLIENTE_ACTIVO&&CLIENTE_ACTIVO.nit!=='*'&&CLIENTE_ACTIVO.razon)||'Todas las IPS';
   const cliPer=document.getElementById('dash-cli-periodo');
   if(cliPer)cliPer.textContent=mesFiltro?(()=>{const[y,mo]=mesFiltro.split('-');return new Date(+y,+mo-1,1).toLocaleDateString('es-CO',{month:'long',year:'numeric'});})():'Todo el historial';
-  const cliTotV=document.getElementById('dash-cli-total-v');if(cliTotV)cliTotV.textContent=fm(totalVal);
-  const cliTotN=document.getElementById('dash-cli-total-n');if(cliTotN)cliTotN.textContent=total+' reclamaciones';
+  const cliTotV=document.getElementById('dash-cli-total-v');if(cliTotV)cliTotV.textContent=fm(window._cliTot?window._cliTot.v:totalVal);
+  const cliTotN=document.getElementById('dash-cli-total-n');if(cliTotN)cliTotN.textContent=(window._cliTot?window._cliTot.n:total)+' reclamaciones en trámite ante ADRES';
   const hasMes=!!mesFiltro;
   const secMes=document.getElementById('port-seccion-mes');if(secMes)secMes.style.display=hasMes?'block':'none';
   if(hasMes){
