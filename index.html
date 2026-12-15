@@ -10041,6 +10041,85 @@ function renderImpactoGestion(recsAcum, fm){
   `;
 }
 
+
+/* ───────── Doble clic en las tarjetas del dashboard: ver qué cuentas son ───────── */
+const _dashVal = r => parseInt(r.furips1?.valorOriginalFactura||r.furips1?.c97||r.furips1?.c96||0)||0;
+const _dashSet = k => (window._DASH_SETS&&window._DASH_SETS[k])||[];
+const _dashG = est => ()=>RECS.filter(r=>getEstadoGestion(r)===est);
+const _dashA = est => ()=>RECS.filter(r=>getRespuestaAdres(r)===est);
+const DASH_MAP = {
+  'sd-tot':   {t:'Todas las reclamaciones', f:()=>RECS},
+  'sd-g-tot': {t:'Gestión interna · Total', f:()=>RECS},
+  'sd-g-pp':  {t:'Gestión interna · Por procesar', f:_dashG('por_procesar')},
+  'sd-g-pe':  {t:'Gestión interna · Pendiente', f:_dashG('pendiente')},
+  'sd-g-di':  {t:'Gestión interna · Devuelta a la IPS', f:_dashG('devuelta_ips')},
+  'sd-g-ra':  {t:'Gestión interna · Radicada', f:_dashG('radicada')},
+  'sd-g-an':  {t:'Gestión interna · Anulada', f:_dashG('anulada')},
+  'sd-a-tot': {t:'Respuesta ADRES · Total con respuesta', f:()=>RECS.filter(r=>getRespuestaAdres(r))},
+  'sd-a-ap':  {t:'Respuesta ADRES · Aprobada', f:_dashA('aprobada')},
+  'sd-a-pa':  {t:'Respuesta ADRES · Aprobada parcial', f:_dashA('aprobada_parcial')},
+  'sd-a-gl':  {t:'Respuesta ADRES · Glosada', f:_dashA('glosada')},
+  'sd-a-et':  {t:'Respuesta ADRES · En trámite', f:_dashA('en_tramite')},
+  'sd-a-an':  {t:'Respuesta ADRES · Anulada ADRES', f:_dashA('anulada_adres')},
+  'pk-pag':   {t:'Aprobadas / pagadas', f:()=>_dashSet('pag')},
+  'pk-rad':   {t:'Radicadas (en cobro)', f:()=>_dashSet('radtotal')},
+  'pk-glo':   {t:'Glosadas', f:()=>_dashSet('glo')},
+  'pk-pen':   {t:'Sin radicar', f:()=>_dashSet('sinrad'), nota:'Sin radicar = cuentas sin número de radicado que NO están devueltas a la IPS. Incluye las que están por procesar, pendientes y anuladas.'},
+  'cli-sinrad-n': {t:'Sin radicar', f:()=>_dashSet('sinrad'), nota:'Sin radicar = cuentas sin número de radicado que NO están devueltas a la IPS. Incluye las que están por procesar, pendientes y anuladas. Las devueltas a la IPS no se cuentan aquí.'},
+  'cli-rad-n':    {t:'En trámite ADRES (con saldo pendiente)', f:()=>_dashSet('rad')},
+  'cli-pag-n':    {t:'Aprobadas', f:()=>_dashSet('pag')},
+  'cli-glo-n':    {t:'En glosa', f:()=>_dashSet('glo')}
+};
+function dashMarcarTarjetas(){
+  Object.keys(DASH_MAP).forEach(id=>{
+    const el=document.getElementById(id); if(!el) return;
+    const card=el.closest('.dash-card,.stat'); if(!card) return;
+    card.style.cursor='pointer'; card.title='Doble clic para ver qué cuentas son';
+  });
+}
+window.dashVerCuentas = (id) => {
+  const def=DASH_MAP[id]; if(!def) return;
+  let lista=[]; try{ lista=def.f()||[]; }catch(e){ console.error(e); }
+  const filas=lista.map(r=>{
+    const eg=getEstadoGestion(r), ea=getRespuestaAdres(r);
+    return {fac:r.factura||'', con:r.consec||'', ips:r.codHab||'',
+      ges:(EST_GESTION[eg]?.lbl)||eg||'', ade:(EST_ADRES[ea]?.lbl)||(ea||'—'),
+      rad:r.radicado?.numero||'—', val:_dashVal(r)};
+  }).sort((a,b)=>String(a.fac).localeCompare(String(b.fac)));
+  const tot=filas.reduce((a,f)=>a+f.val,0);
+  document.getElementById('dash-cuentas')?.remove();
+  const o=document.createElement('div'); o.id='dash-cuentas';
+  o.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center;';
+  o.onclick=ev=>{ if(ev.target===o) o.remove(); };
+  o.innerHTML=`<div style="background:var(--sur,#fff);color:var(--tx,#111);border:1px solid var(--brd);max-width:860px;width:94vw;max-height:86vh;display:flex;flex-direction:column;border-radius:10px;padding:16px;">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px;">
+      <div style="font-weight:700;font-size:15px;flex:1;">${escH(def.t)} · ${filas.length} cuenta${filas.length===1?'':'s'} · ${fmtM(tot)}</div>
+      <button class="btn btn-sm bs" id="dash-cuentas-xl">📊 Excel</button>
+      <button class="btn btn-sm bs" onclick="document.getElementById('dash-cuentas').remove()">✕ Cerrar</button>
+    </div>
+    ${def.nota?`<div style="font-size:11px;color:var(--tx3);margin-bottom:8px;">${escH(def.nota)}</div>`:''}
+    <div style="overflow:auto;border:1px solid var(--brd);border-radius:8px;">
+    <table style="width:100%;border-collapse:collapse;font-size:12px;">
+      <thead style="position:sticky;top:0;"><tr style="background:var(--sur2);"><th style="padding:6px 8px;text-align:left;">Factura</th><th style="padding:6px 8px;text-align:left;">Consec.</th><th style="padding:6px 8px;text-align:left;">IPS</th><th style="padding:6px 8px;text-align:left;">Gestión interna</th><th style="padding:6px 8px;text-align:left;">Respuesta ADRES</th><th style="padding:6px 8px;text-align:left;">Radicado</th><th style="padding:6px 8px;text-align:right;">Valor</th></tr></thead>
+      <tbody>${filas.length?filas.map(f=>`<tr style="border-top:1px solid var(--brd);"><td style="padding:5px 8px;font-family:var(--mono);font-weight:600;">${escH(f.fac)}</td><td style="padding:5px 8px;">${escH(f.con)}</td><td style="padding:5px 8px;font-family:var(--mono);font-size:11px;">${escH(f.ips)}</td><td style="padding:5px 8px;">${escH(f.ges)}</td><td style="padding:5px 8px;">${escH(f.ade)}</td><td style="padding:5px 8px;font-family:var(--mono);font-size:11px;">${escH(f.rad)}</td><td style="padding:5px 8px;text-align:right;">${fmtM(f.val)}</td></tr>`).join(''):'<tr><td colspan="7" style="padding:18px;text-align:center;color:var(--tx3);">No hay cuentas en este grupo.</td></tr>'}</tbody>
+    </table></div></div>`;
+  document.body.appendChild(o);
+  document.getElementById('dash-cuentas-xl').onclick=()=>{
+    if(typeof XLSX==='undefined'){ toast('La librería Excel aún no cargó, intenta de nuevo.','w'); return; }
+    const aoa=[[def.t],[''],['Factura','Consecutivo','IPS','Gestión interna','Respuesta ADRES','Radicado','Valor'],...filas.map(f=>[f.fac,f.con,f.ips,f.ges,f.ade,f.rad,f.val])];
+    const ws=XLSX.utils.aoa_to_sheet(aoa); ws['!cols']=[{wch:16},{wch:12},{wch:16},{wch:18},{wch:18},{wch:18},{wch:14}];
+    const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Cuentas');
+    XLSX.writeFile(wb,'Dashboard_'+def.t.replace(/[^A-Za-z0-9]+/g,'_').slice(0,40)+'.xlsx');
+  };
+};
+document.addEventListener('dblclick', ev=>{
+  const card=ev.target.closest?.('.dash-card,.stat'); if(!card) return;
+  const ids=Object.keys(DASH_MAP).filter(id=>card.querySelector('#'+id));
+  if(ids.length){ ev.preventDefault(); window.getSelection?.().removeAllRanges(); dashVerCuentas(ids[0]); }
+});
+dashMarcarTarjetas();
+setTimeout(dashMarcarTarjetas, 1500);
+
 window.updPortafolio = function(){
   // GLOSAS_DB solo se carga al visitar la pestaña de Glosas — si aún no se ha
   // cargado en esta sesión, la traemos aquí para que "En gestión de recuperación"
@@ -10125,6 +10204,7 @@ window.updPortafolio = function(){
   setCard('cli-rad',conSaldoPendiente.length,tramV,total);
   setCard('cli-pag',pagadas.length,pagV,total);
   setCard('cli-glo',glosadas.length,gloV,total);
+  window._DASH_SETS={sinrad:sinRad, rad:conSaldoPendiente, pag:pagadas, glo:glosadas, radtotal:radTotal};
   const cliIPS=document.getElementById('dash-cli-ips');
   if(cliIPS)cliIPS.textContent=(typeof CLIENTE_ACTIVO!=='undefined'&&CLIENTE_ACTIVO&&CLIENTE_ACTIVO.nit!=='*'&&CLIENTE_ACTIVO.razon)||'Todas las IPS';
   const cliPer=document.getElementById('dash-cli-periodo');
